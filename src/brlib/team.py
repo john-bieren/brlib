@@ -370,10 +370,7 @@ class Team:
 
         # check that the page has player stats
         content = soup.find(id="content")
-        if (
-            "No stats are currently available for this team." in content.text  # e.g., COT1932
-            or "These stats are for the players to appear in spring training games" in content.text
-        ):
+        if "These stats are for the players to appear in spring training games" in content.text:
             self.info = self.info.reindex(columns=list(TEAM_INFO_DTYPES))
             self.bling = self.bling.reindex(columns=list(TEAM_BLING_DTYPES))
             self.batting = self.batting.reindex(columns=list(TEAM_BATTING_DTYPES))
@@ -427,7 +424,10 @@ class Team:
         self.pitching = p_df_1.merge(p_df_2, how="left", left_index=True, right_index=True)
 
         # add stats from soon-to-be-deleted awards columns into self.bling
-        self._process_awards_columns()
+        if not (
+            self.batting.empty and self.pitching.empty and self.fielding.empty
+        ):  # skip stats-less teams, e.g. COT1932
+            self._process_awards_columns()
 
         self.batting["Team ID"] = self.id
         self.pitching["Team ID"] = self.id
@@ -449,9 +449,10 @@ class Team:
         if len(self.bling) != len(self.players) + 1:
             dev_alert(f"{self.id} self.bling is not the proper length")
 
-        self.info.loc[:, "Number of Players"] = len(self.players)
-        pitchers = {p for p in self.pitching["Player ID"].to_numpy() if p is not pd.NA}
-        self.info.loc[:, "Number of Pitchers"] = len(pitchers)
+        if len(self.players) > 0:  # skip stats-less teams, e.g. COT1932
+            self.info.loc[:, "Number of Players"] = len(self.players)
+            pitchers = {p for p in self.pitching["Player ID"].to_numpy() if p is not pd.NA}
+            self.info.loc[:, "Number of Pitchers"] = len(pitchers)
 
     def _scrape_info(self, info: Tag) -> None:
         """Populates `self.info` with data from `info`."""
